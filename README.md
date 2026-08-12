@@ -1,8 +1,51 @@
-# tp-scaffold
+# Master of Files — TP Sistemas Operativos (2C 2025)
 
-Esta es una plantilla de proyecto diseñada para generar un TP de Sistemas
-Operativos de la UTN FRBA.
+Trabajo práctico grupal de la materia **Sistemas Operativos** (UTN FRBA), que consiste en la implementación de un **sistema de archivos distribuido**, donde múltiples procesos colaboran para planificar la ejecución de queries, administrar memoria virtual y persistir datos en disco con deduplicación de bloques.
 
+## Arquitectura del sistema
+
+El sistema está compuesto por 4 módulos independientes, capaces de ejecutarse en distintas máquinas:
+
+```
+Query Control(s)  →  Master  ←  Worker(s)  →  Storage
+```
+
+- **Query Control**: envía una query (archivo con instrucciones sobre archivos del FS) al sistema.
+- **Master**: planifica y distribuye las queries entre los Workers disponibles.
+- **Worker**: interpreta y ejecuta las instrucciones de cada query, con su propia memoria interna paginada.
+- **Storage**: sistema de archivos persistente sobre el que operan los Workers, con deduplicación de bloques por hash (MD5).
+
+## Mi rol: Módulo Master
+
+Implementé el **módulo Master**, responsable de:
+
+- **Recibir conexiones** de múltiples procesos Query Control y Workers en simultáneo, manteniéndolas activas durante toda la ejecución de cada query.
+- **Planificar las queries** entrantes bajo un esquema de estados (READY → EXEC → EXIT), asignándoles un ID único autoincremental.
+- **Implementar dos algoritmos de planificación** configurables:
+  - **FIFO**: asignación por orden de llegada.
+  - **Prioridades con desalojo y aging**: las queries de mayor prioridad pueden desalojar a otras en ejecución; las que llevan mucho tiempo esperando incrementan su prioridad automáticamente para evitar starvation.
+- **Gestionar el desalojo de queries**: al desalojar una query de un Worker, recibir su Program Counter (PC) para poder reanudarla correctamente más adelante.
+- **Manejar conexión/desconexión dinámica** de Workers y Query Control en tiempo de ejecución, replanificando o cancelando queries según corresponda.
+- **Reenviar mensajes** de lectura desde los Workers hacia el Query Control correspondiente.
+
+### Aspectos técnicos destacados
+
+- **Concurrencia y multihilo**: manejo de múltiples hilos para atender conexiones simultáneas de Query Controls y Workers sin bloquear el proceso principal.
+- **Sincronización**: uso de mecanismos de exclusión mutua para proteger estructuras compartidas (cola de queries, estado de los Workers) ante el acceso concurrente de múltiples hilos.
+- **Comunicación entre procesos**: diseño de un **protocolo propio sobre sockets TCP**, con handshake inicial entre módulos y un esquema de mensajes tipados (op-code) para identificar el tipo de información enviada — por ejemplo, `WORKER_READ_RESULT` (lectura realizada por un Worker), `WORKER_DESALOJO` (desalojo de una query) o `QUERY_RESPONSE_END` (finalización exitosa de una query). Esto permite que cada módulo interprete correctamente los mensajes recibidos según su tipo.
+- **Planificación de procesos**: implementación práctica de conceptos de scheduling (FIFO, prioridades, aging, desalojo) vistos en la teoría de la materia.
+- **Logging estructurado**: registro de eventos mínimos y obligatorios (conexiones, desconexiones, cambios de prioridad, desalojos, envío/finalización de queries) mediante la biblioteca provista por la cátedra.
+
+## Tecnologías
+
+- **Lenguaje:** C
+- **Entorno:** Linux
+- **Comunicación:** Sockets TCP
+- **Biblioteca:** so-commons-library (provista por la cátedra, para logs, configuración y estructuras de datos)
+
+## Equipo
+
+Trabajo grupal (5 integrantes) desarrollado para la cátedra de Sistemas Operativos, UTN FRBA — 2° cuatrimestre 2025.
 ## Dependencias
 
 Para poder compilar y ejecutar el proyecto, es necesario tener instalada la
@@ -40,53 +83,3 @@ repositorio:
 code tp.code-workspace
 ```
 
-## Checkpoint
-
-Para cada checkpoint de control obligatorio, se debe crear un tag en el
-repositorio con el siguiente formato:
-
-```
-checkpoint-{número}
-```
-
-Donde `{número}` es el número del checkpoint, ejemplo: `checkpoint-1`.
-
-Para crear un tag y subirlo al repositorio, podemos utilizar los siguientes
-comandos:
-
-```bash
-git tag -a checkpoint-{número} -m "Checkpoint {número}"
-git push origin checkpoint-{número}
-```
-
-> [!WARNING]
-> Asegúrense de que el código compila y cumple con los requisitos del checkpoint
-> antes de subir el tag.
-
-## Entrega
-
-Para desplegar el proyecto en una máquina Ubuntu Server, podemos utilizar el
-script [so-deploy] de la cátedra:
-
-```bash
-git clone https://github.com/sisoputnfrba/so-deploy.git
-cd so-deploy
-./deploy.sh -r=release -p=utils -p=query_control -p=master -p=worker -p=storage "tp-{año}-{cuatri}-{grupo}"
-```
-
-El mismo se encargará de instalar las Commons, clonar el repositorio del grupo
-y compilar el proyecto en la máquina remota.
-
-> [!NOTE]
-> Ante cualquier duda, pueden consultar la documentación en el repositorio de
-> [so-deploy], o utilizar el comando `./deploy.sh --help`.
-
-## Guías útiles
-
-- [Cómo interpretar errores de compilación](https://docs.utnso.com.ar/primeros-pasos/primer-proyecto-c#errores-de-compilacion)
-- [Cómo utilizar el debugger](https://docs.utnso.com.ar/guias/herramientas/debugger)
-- [Cómo configuramos Visual Studio Code](https://docs.utnso.com.ar/guias/herramientas/code)
-- **[Guía de despliegue de TP](https://docs.utnso.com.ar/guías/herramientas/deploy)**
-
-[so-commons-library]: https://github.com/sisoputnfrba/so-commons-library
-[so-deploy]: https://github.com/sisoputnfrba/so-deploy
